@@ -59,6 +59,26 @@ const room: RoomState = {
   ],
   avatarProposal: proposal,
 };
+const approvedProposal: AvatarProposal = {
+  ...proposal,
+  status: 'APPROVED',
+  votes: [
+    { steamId: leaderSteamId, seatNumber: 1, vote: 'YES' },
+    { steamId: memberSteamId, seatNumber: 4, vote: 'YES' },
+  ],
+  profileUpdateOutcomes: [
+    {
+      steamId: leaderSteamId,
+      status: 'UNAVAILABLE',
+      message: 'Steam profile updates are unavailable; this change only affects the room.',
+    },
+    {
+      steamId: memberSteamId,
+      status: 'UNAVAILABLE',
+      message: 'Steam profile updates are unavailable; this change only affects the room.',
+    },
+  ],
+};
 
 function jsonResponse(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), {
@@ -68,6 +88,10 @@ function jsonResponse(value: unknown, status = 200): Response {
 }
 
 describe('room avatar proposal voting', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('submits the current account vote and updates the shared proposal state', async () => {
     const yesProposal: AvatarProposal = {
       ...proposal,
@@ -139,5 +163,84 @@ describe('room avatar proposal voting', () => {
       expect(onProposalChange).toHaveBeenCalledWith(cancelledProposal);
     });
     expect(await screen.findByText('Proposal cancelled')).toBeVisible();
+  });
+
+  it('offers self-service Steam profile actions for only the current player', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(jsonResponse({ schemaVersion: 1, presets: [] })),
+    );
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    render(
+      <RoomAvatarPresets
+        room={{ ...room, avatarProposal: approvedProposal }}
+        currentSteamId={memberSteamId}
+        onProposalChange={vi.fn()}
+      />,
+    );
+
+    expect(
+      await screen.findByText(/Steam profiles are not changed automatically/),
+    ).toBeVisible();
+    expect(screen.getByText(/Your approved room name:/)).toHaveTextContent(
+      'Player Two',
+    );
+    expect(
+      screen.getByRole('img', { name: 'Player Two avatar to download' }),
+    ).toHaveAttribute('src', '/room-avatar-presets/assets/player-2.png');
+
+    const downloadLink = screen.getByRole('link', {
+      name: 'Download approved image',
+    });
+    expect(downloadLink).toHaveAttribute(
+      'href',
+      '/room-avatar-presets/assets/player-2.png',
+    );
+    expect(downloadLink).toHaveAttribute('download', 'player-2.png');
+
+    const profileEditorLink = screen.getByRole('link', {
+      name: 'Open Steam profile editor',
+    });
+    expect(profileEditorLink).toHaveAttribute(
+      'href',
+      'https://steamcommunity.com/my/edit/info',
+    );
+    expect(profileEditorLink).toHaveAttribute('target', '_blank');
+    expect(profileEditorLink).toHaveAttribute('rel', 'noopener noreferrer');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy approved name' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('Player Two'));
+    expect(await screen.findByText('Copied Player Two to the clipboard.')).toBeVisible();
+  });
+
+  it('reports when copying the approved name is unavailable', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(jsonResponse({ schemaVersion: 1, presets: [] })),
+    );
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockRejectedValue(new Error('clipboard denied')) },
+    });
+
+    render(
+      <RoomAvatarPresets
+        room={{ ...room, avatarProposal: approvedProposal }}
+        currentSteamId={memberSteamId}
+        onProposalChange={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Copy approved name' }),
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not copy the approved name. Select the name and copy it manually.',
+    );
   });
 });

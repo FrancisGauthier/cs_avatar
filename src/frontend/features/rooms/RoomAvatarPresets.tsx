@@ -34,6 +34,7 @@ function RoomAvatarPresets({
   const [loading, setLoading] = useState(true);
   const [submittingPresetId, setSubmittingPresetId] = useState<string>();
   const [submittingProposalAction, setSubmittingProposalAction] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<string>();
   const [unavailableImages, setUnavailableImages] = useState<Set<string>>(
     () => new Set(),
   );
@@ -43,6 +44,8 @@ function RoomAvatarPresets({
     setLoading(true);
     setCatalog(undefined);
     setCatalogError(undefined);
+    setActionError(undefined);
+    setCopyStatus(undefined);
     setUnavailableImages(new Set());
     void getAvatarPresets(room.roomId)
       .then((loadedCatalog) => {
@@ -114,6 +117,22 @@ function RoomAvatarPresets({
     }
   };
 
+  const handleCopyApprovedName = async (name: string) => {
+    setActionError(undefined);
+    setCopyStatus(undefined);
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Clipboard access is unavailable');
+      }
+      await navigator.clipboard.writeText(name);
+      setCopyStatus(`Copied ${name} to the clipboard.`);
+    } catch {
+      setActionError(
+        'Could not copy the approved name. Select the name and copy it manually.',
+      );
+    }
+  };
+
   const assignedRoles = (roles: PresetRole[]) => {
     const orderedRoles = [...roles].sort(
       (left, right) => left.position - right.position,
@@ -126,6 +145,14 @@ function RoomAvatarPresets({
       return role ? [{ player, role }] : [];
     });
   };
+
+  const approvedAssignment =
+    room.avatarProposal?.status === 'APPROVED'
+      ? room.avatarProposal.assignments.find(
+          (assignment) => assignment.steamId === currentSteamId,
+        )
+      : undefined;
+  const approvedImageFilename = approvedAssignment?.image.split('/').pop();
 
   return (
     <section className="room-avatar-presets" aria-label="Room avatar presets">
@@ -236,21 +263,56 @@ function RoomAvatarPresets({
             </>
           )}
           {room.avatarProposal.status === 'APPROVED' && (
-            <ul aria-label="Steam profile update outcomes">
-              {room.avatarProposal.profileUpdateOutcomes.map((outcome) => {
-                const player = room.players.find(
-                  (candidate) => candidate.steamId === outcome.steamId,
-                );
-                const accountName = player?.personaName ?? 'Steam player';
-                return (
-                  <li key={outcome.steamId}>
-                    Steam profile update unavailable for {accountName}.{' '}
-                    {outcome.message ??
-                      'This approved change affects the room only.'}
-                  </li>
-                );
-              })}
-            </ul>
+            <section
+              className="room-avatar-preset__self-service"
+              aria-label="Apply your approved profile on Steam"
+            >
+              <p role="status">
+                The room theme is approved. Steam profiles are not changed
+                automatically; each player must save their own changes on Steam.
+              </p>
+              {approvedAssignment && approvedImageFilename && (
+                <div className="room-avatar-preset__self-service-card">
+                  <h5>Your approved Steam profile</h5>
+                  <img
+                    src={approvedAssignment.image}
+                    alt={`${approvedAssignment.playerName} avatar to download`}
+                  />
+                  <p>
+                    Your approved room name:{' '}
+                    <strong>{approvedAssignment.playerName}</strong>
+                  </p>
+                  <div className="room-lobby__actions">
+                    <button
+                      className="room-lobby__button"
+                      type="button"
+                      onClick={() =>
+                        void handleCopyApprovedName(approvedAssignment.playerName)
+                      }
+                    >
+                      Copy approved name
+                    </button>
+                    <a
+                      className="room-lobby__button room-avatar-preset__link"
+                      href={approvedAssignment.image}
+                      download={approvedImageFilename}
+                    >
+                      Download approved image
+                    </a>
+                    <a
+                      className="room-lobby__button room-avatar-preset__link"
+                      href="https://steamcommunity.com/my/edit/info"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Open Steam profile editor
+                    </a>
+                  </div>
+                  {copyStatus && <p role="status">{copyStatus}</p>}
+                  <p>Save your changes on Steam, then return to the room.</p>
+                </div>
+              )}
+            </section>
           )}
         </section>
       )}

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import RoomLobby from '../../../../src/frontend/features/rooms/RoomLobby';
 import type { SteamSession } from '../../../../src/frontend/features/auth/types';
@@ -286,7 +286,7 @@ describe('room lobby', () => {
     await waitFor(() => expect(screen.getByText('Seat 2 · Open')).toBeVisible());
   });
 
-  it('applies approved room identities and unavailable outcomes from live updates', async () => {
+  it('applies approved room identities and shows self-service profile actions from live updates', async () => {
     vi.stubGlobal(
       'fetch',
       vi
@@ -330,16 +330,20 @@ describe('room lobby', () => {
       }),
     } as MessageEvent);
 
-    expect(await screen.findByText('Themed Leader')).toBeVisible();
+    const seat = await screen.findByRole('listitem', { name: 'Seat 1' });
+    expect(within(seat).getByText('Themed Leader')).toBeVisible();
     expect(
-      screen.getByAltText("Themed Leader's room profile picture"),
+      within(seat).getByAltText("Themed Leader's room profile picture"),
     ).toHaveAttribute('src', '/room-avatar-presets/assets/leader.png');
     expect(
-      await screen.findByText(
-        'Steam profile update unavailable for Room Leader. ' +
-          'Steam profile updates are unavailable; this change only affects the room.',
-      ),
+      await screen.findByText(/Steam profiles are not changed automatically/),
     ).toBeVisible();
+    expect(
+      screen.getByRole('link', { name: 'Download approved image' }),
+    ).toHaveAttribute('href', '/room-avatar-presets/assets/leader.png');
+    expect(
+      screen.getByRole('link', { name: 'Open Steam profile editor' }),
+    ).toHaveAttribute('href', 'https://steamcommunity.com/my/edit/info');
   });
 
   it('explicitly exits a room and clears the restored room id', async () => {

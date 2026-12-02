@@ -60,7 +60,7 @@ const approvedProposal = {
   ],
 };
 
-test('unanimous approval updates only the room identity and reports Steam unavailable', async ({
+test('unanimous approval updates the room and offers manual Steam profile steps', async ({
   page,
 }) => {
   const externalSteamApiRequests: string[] = [];
@@ -134,6 +134,17 @@ test('unanimous approval updates only the room identity and reports Steam unavai
   await expect(
     page.getByRole('listitem', { name: 'Seat 1' }).getByText('Theme Role 1'),
   ).toBeVisible();
-  await expect(page.getByText(new RegExp(unavailableMessage))).toBeVisible();
+  await expect(
+    page.getByText(/Steam profiles are not changed automatically/),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Copy approved name' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'Download approved image' }),
+  ).toHaveAttribute('href', image);
+  await expect(
+    page.getByRole('link', { name: 'Open Steam profile editor' }),
+  ).toHaveAttribute('href', 'https://steamcommunity.com/my/edit/info');
   expect(externalSteamApiRequests).toEqual([]);
 });

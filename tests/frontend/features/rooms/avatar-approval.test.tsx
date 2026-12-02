@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 
 import RoomLobby from '../../../../src/frontend/features/rooms/RoomLobby';
 import type { SteamSession } from '../../../../src/frontend/features/auth/types';
@@ -65,7 +65,7 @@ describe('approved room avatar theme', () => {
     vi.unstubAllGlobals();
   });
 
-  it('renders room-only identities and clearly states Steam updates are unavailable', async () => {
+  it('renders room-only identities and self-service Steam profile actions', async () => {
     vi.stubGlobal(
       'fetch',
       vi
@@ -76,16 +76,20 @@ describe('approved room avatar theme', () => {
 
     render(<RoomLobby profile={profile} />);
 
-    expect(await screen.findByText('Raphael')).toBeVisible();
+    const seat = await screen.findByRole('listitem', { name: 'Seat 1' });
+    expect(within(seat).getByText('Raphael')).toBeVisible();
     expect(
       screen.getByAltText("Raphael's room profile picture"),
     ).toHaveAttribute('src', '/room-avatar-presets/assets/raphael.png');
     expect(
-      await screen.findByText(
-        'Steam profile update unavailable for Original Steam Name. ' +
-          'Steam profile updates are unavailable; this change only affects the room.',
-      ),
+      await screen.findByText(/Steam profiles are not changed automatically/),
     ).toBeVisible();
+    expect(
+      screen.getByRole('link', { name: 'Download approved image' }),
+    ).toHaveAttribute('href', '/room-avatar-presets/assets/raphael.png');
+    expect(
+      screen.getByRole('link', { name: 'Open Steam profile editor' }),
+    ).toHaveAttribute('href', 'https://steamcommunity.com/my/edit/info');
     expect(screen.queryByText(/updated on steam/i)).not.toBeInTheDocument();
   });
 });
