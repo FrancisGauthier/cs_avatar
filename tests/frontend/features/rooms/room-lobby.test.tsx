@@ -76,10 +76,18 @@ describe('room lobby', () => {
     });
 
     render(<RoomLobby profile={profile} />);
+    expect(
+      within(screen.getByRole('list', { name: 'Room setup steps' }))
+        .getAllByRole('listitem')[0],
+    ).toHaveAttribute('aria-current', 'step');
     fireEvent.click(screen.getByRole('button', { name: 'Create room' }));
 
     expect(await screen.findByText('Room Leader')).toBeVisible();
     expect(screen.getByText('Leader')).toBeVisible();
+    expect(
+      within(screen.getByRole('list', { name: 'Room setup steps' }))
+        .getAllByRole('listitem')[1],
+    ).toHaveAttribute('aria-current', 'step');
     fireEvent.click(screen.getByRole('button', { name: 'Copy room link' }));
 
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(inviteUrl));
@@ -275,6 +283,10 @@ describe('room lobby', () => {
       }),
     } as MessageEvent);
     expect(await screen.findByText('Pending approval')).toBeVisible();
+    expect(
+      within(screen.getByRole('list', { name: 'Room setup steps' }))
+        .getAllByRole('listitem')[2],
+    ).toHaveAttribute('aria-current', 'step');
 
     reconnectedSocket?.onmessage?.({
       data: JSON.stringify({ type: 'player.joined', player: secondPlayer }),
@@ -338,6 +350,10 @@ describe('room lobby', () => {
     expect(
       await screen.findByText(/Steam profiles are not changed automatically/),
     ).toBeVisible();
+    expect(
+      within(screen.getByRole('list', { name: 'Room setup steps' }))
+        .getAllByRole('listitem')[3],
+    ).toHaveAttribute('aria-current', 'step');
     expect(
       screen.getByRole('link', { name: 'Download approved image' }),
     ).toHaveAttribute('href', '/room-avatar-presets/assets/leader.png');

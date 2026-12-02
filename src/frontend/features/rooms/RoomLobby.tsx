@@ -383,6 +383,38 @@ export default function RoomLobby({
     }
   };
 
+  const proposalStatus = room?.avatarProposal?.status;
+  const activeSetupStep = !room
+    ? 1
+    : proposalStatus === 'PENDING'
+      ? 3
+      : proposalStatus === 'APPROVED'
+        ? 4
+        : 2;
+  const setupSteps = [
+    {
+      number: 1,
+      title: 'Create a room',
+      description: 'Create a room and invite your friends.',
+    },
+    {
+      number: 2,
+      title: 'Select a preset',
+      description: 'The room leader chooses and proposes a preset.',
+    },
+    {
+      number: 3,
+      title: 'Vote on the preset',
+      description: 'Every room member must vote yes to approve it.',
+    },
+    {
+      number: 4,
+      title: 'Update your Steam profile',
+      description:
+        'After approval, each player must save their name and avatar on Steam. The app cannot update Steam profiles automatically.',
+    },
+  ];
+
   return (
     <section className="room-lobby" aria-label="Player room">
       <header className="room-lobby__header">
@@ -411,6 +443,29 @@ export default function RoomLobby({
           </button>
         )}
       </header>
+
+      <ol className="room-setup-steps" aria-label="Room setup steps">
+        {setupSteps.map((step) => (
+          <li
+            aria-current={step.number === activeSetupStep ? 'step' : undefined}
+            className={[
+              'room-setup-steps__item',
+              step.number === activeSetupStep
+                ? 'room-setup-steps__item--current'
+                : step.number < activeSetupStep
+                  ? 'room-setup-steps__item--complete'
+                  : '',
+            ].filter(Boolean).join(' ')}
+            key={step.number}
+          >
+            <span className="room-setup-steps__number">{step.number}</span>
+            <div>
+              <h3>Step {step.number}: {step.title}</h3>
+              <p>{step.description}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
 
       {isJoining && <p className="room-lobby__status" role="status">Joining room…</p>}
       {liveError && <p className="room-lobby__status" role="status">{liveError}</p>}
