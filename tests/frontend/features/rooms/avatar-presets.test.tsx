@@ -72,6 +72,16 @@ describe('room avatar presets', () => {
     expect(
       screen.getByRole('img', { name: 'Theme Role 2 preview for seat 4' }),
     ).toHaveAttribute('src', '/room-avatar-presets/assets/role-2.png');
+    expect(
+      screen.getByRole('img', { name: 'Theme Role 5 preview for seat 5' }),
+    ).toHaveAttribute('src', '/room-avatar-presets/assets/role-5.png');
+    expect(screen.getByText('Seat preview 3')).toBeVisible();
+    expect(
+      screen.getByText(/All five preset roles are shown/),
+    ).toBeVisible();
+    expect(
+      screen.getAllByRole('img', { name: /preview for seat/ }),
+    ).toHaveLength(5);
     expect(fetchMock).toHaveBeenCalledWith(
       `/api/v1/rooms/${room.roomId}/avatar-presets`,
       expect.objectContaining({ credentials: 'same-origin' }),

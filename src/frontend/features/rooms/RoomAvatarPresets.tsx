@@ -133,17 +133,17 @@ function RoomAvatarPresets({
     }
   };
 
-  const assignedRoles = (roles: PresetRole[]) => {
+  const previewRoles = (roles: PresetRole[]) => {
     const orderedRoles = [...roles].sort(
       (left, right) => left.position - right.position,
     );
     const occupiedPlayers = [...room.players].sort(
       (left, right) => left.seatNumber - right.seatNumber,
     );
-    return occupiedPlayers.flatMap((player, index) => {
-      const role = orderedRoles[index];
-      return role ? [{ player, role }] : [];
-    });
+    return orderedRoles.map((role, index) => ({
+      role,
+      player: occupiedPlayers[index],
+    }));
   };
 
   const approvedAssignment =
@@ -185,10 +185,18 @@ function RoomAvatarPresets({
                 : `Propose ${preset.name}`}
             </button>
           </div>
+          <p className="room-avatar-preset__preview-note">
+            All five preset roles are shown. Occupied seats are matched in order;
+            remaining roles preview players who join later.
+          </p>
           <ul className="room-avatar-preset__preview" aria-label={`${preset.name} preview`}>
-            {assignedRoles(preset.roles).map(({ player, role }) => (
-              <li key={player.steamId}>
-                <span>Seat {player.seatNumber}</span>
+            {previewRoles(preset.roles).map(({ player, role }) => (
+              <li key={role.position}>
+                <span>
+                  {player
+                    ? `Seat ${player.seatNumber}`
+                    : `Seat preview ${role.position}`}
+                </span>
                 {unavailableImages.has(`${preset.id}:${role.position}`) ? (
                   <span className="room-avatar-preset__image-fallback">
                     {role.playerName} image unavailable
@@ -196,7 +204,9 @@ function RoomAvatarPresets({
                 ) : (
                   <img
                     src={role.image}
-                    alt={`${role.playerName} preview for seat ${player.seatNumber}`}
+                    alt={`${role.playerName} preview for seat ${
+                      player?.seatNumber ?? role.position
+                    }`}
                     onError={() =>
                       setUnavailableImages((current) => new Set(current).add(
                         `${preset.id}:${role.position}`,
