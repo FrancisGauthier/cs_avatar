@@ -1,0 +1,325 @@
+openapi: 3.1.0
+info:
+  title: cs_avatar Room Avatar Presets API
+  version: 1.0.0
+  description: |
+    Authenticated room preset proposals and voting. Unanimous approval changes
+    room presentation only. Steam profile updates are reported unavailable
+    until an officially supported, authorized profile-write capability exists.
+    All state-changing operations require the configured same-origin request
+    origin in addition to the session cookie.
+servers:
+  - url: https://cs-avatar.example
+    description: Production same-origin API
+paths:
+  /api/v1/rooms/{roomId}:
+    get:
+      summary: Get the room roster, presentation, and latest proposal
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/RoomId"
+      responses:
+        "200":
+          description: Current room state for an active member.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomState"
+        "401":
+          description: Steam app session is missing, expired, or revoked.
+        "403":
+          description: Caller is not a member of the room.
+        "404":
+          description: Room is unavailable.
+
+  /api/v1/rooms/{roomId}/avatar-presets:
+    get:
+      summary: Get the validated preset catalog for a room member
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/RoomId"
+      responses:
+        "200":
+          description: Canonical catalog loaded from the server-side JSON file.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PresetCatalog"
+        "401":
+          description: Steam app session is missing, expired, or revoked.
+        "403":
+          description: Caller is not a member of the room.
+        "404":
+          description: Room is unavailable.
+        "503":
+          description: The configured catalog could not be loaded or validated.
+
+  /api/v1/rooms/{roomId}/avatar-proposals:
+    post:
+      summary: Propose a canonical preset for unanimous room approval
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/RoomId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [presetId]
+              properties:
+                presetId:
+                  type: string
+                  maxLength: 64
+      responses:
+        "201":
+          description: Proposal created with a frozen electorate and canonical role snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AvatarProposal"
+        "401":
+          description: Steam app session is missing, expired, or revoked.
+        "403":
+          description: Caller is not the current room leader.
+        "404":
+          description: Room or preset is unavailable.
+        "409":
+          description: Another proposal is pending or room state changed.
+
+  /api/v1/rooms/{roomId}/avatar-proposals/{proposalId}/vote:
+    post:
+      summary: Cast or change the authenticated member's vote
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/RoomId"
+        - $ref: "#/components/parameters/ProposalId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [vote]
+              properties:
+                vote:
+                  type: string
+                  enum: [YES, NO]
+      responses:
+        "200":
+          description: Updated proposal state; final vote may resolve the proposal.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AvatarProposal"
+        "401":
+          description: Steam app session is missing, expired, or revoked.
+        "403":
+          description: Caller is not in the frozen electorate.
+        "404":
+          description: Room or proposal is unavailable.
+        "409":
+          description: Proposal is no longer pending.
+
+  /api/v1/rooms/{roomId}/avatar-proposals/{proposalId}/cancel:
+    post:
+      summary: Cancel a pending proposal as the room leader
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/RoomId"
+        - $ref: "#/components/parameters/ProposalId"
+      responses:
+        "200":
+          description: Proposal canceled and room presentation restored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AvatarProposal"
+        "401":
+          description: Steam app session is missing, expired, or revoked.
+        "403":
+          description: Caller is not the current room leader.
+        "404":
+          description: Room or proposal is unavailable.
+        "409":
+          description: Proposal is no longer pending.
+
+components:
+  parameters:
+    RoomId:
+      name: roomId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ProposalId:
+      name: proposalId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    Player:
+      type: object
+      required: [steamId, seatNumber, isLeader]
+      properties:
+        steamId:
+          type: string
+          pattern: "^[0-9]{17}$"
+        personaName:
+          type: [string, "null"]
+          maxLength: 128
+        avatarUrl:
+          type: [string, "null"]
+          maxLength: 2048
+        themeName:
+          type: [string, "null"]
+          maxLength: 128
+        themeImage:
+          type: [string, "null"]
+          pattern: "^/room-avatar-presets/assets/"
+        seatNumber:
+          type: integer
+          minimum: 1
+          maximum: 5
+        isLeader:
+          type: boolean
+    RoomState:
+      type: object
+      required: [roomId, leaderSteamId, players, avatarProposal]
+      properties:
+        roomId:
+          type: string
+          format: uuid
+        leaderSteamId:
+          type: string
+          pattern: "^[0-9]{17}$"
+        players:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/Player"
+        avatarProposal:
+          anyOf:
+            - $ref: "#/components/schemas/AvatarProposal"
+            - type: "null"
+    PresetCatalog:
+      type: object
+      required: [schemaVersion, presets]
+      properties:
+        schemaVersion:
+          const: 1
+        presets:
+          type: array
+          items:
+            type: object
+            required: [id, name, description, roles]
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+              description:
+                type: string
+              roles:
+                type: array
+                minItems: 5
+                maxItems: 5
+                items:
+                  type: object
+                  required: [position, playerName, image]
+                  properties:
+                    position:
+                      type: integer
+                      minimum: 1
+                      maximum: 5
+                    playerName:
+                      type: string
+                      maxLength: 128
+                    image:
+                      type: string
+                      pattern: "^/room-avatar-presets/assets/"
+    AvatarProposal:
+      type: object
+      required:
+        - proposalId
+        - presetId
+        - presetName
+        - status
+        - assignments
+        - votes
+        - profileUpdateOutcomes
+      properties:
+        proposalId:
+          type: string
+          format: uuid
+        presetId:
+          type: string
+        presetName:
+          type: string
+        status:
+          type: string
+          enum: [PENDING, APPROVED, REJECTED, CANCELLED]
+        assignments:
+          type: array
+          items:
+            type: object
+            required: [steamId, seatNumber, playerName, image]
+            properties:
+              steamId:
+                type: string
+                pattern: "^[0-9]{17}$"
+              seatNumber:
+                type: integer
+                minimum: 1
+                maximum: 5
+              playerName:
+                type: string
+              image:
+                type: string
+        votes:
+          type: array
+          items:
+            type: object
+            required: [steamId, seatNumber, vote]
+            properties:
+              steamId:
+                type: string
+                pattern: "^[0-9]{17}$"
+              seatNumber:
+                type: integer
+                minimum: 1
+                maximum: 5
+              vote:
+                type: [string, "null"]
+                enum: [YES, NO, null]
+        profileUpdateOutcomes:
+          type: array
+          items:
+            type: object
+            required: [steamId, status]
+            properties:
+              steamId:
+                type: string
+                pattern: "^[0-9]{17}$"
+              status:
+                type: string
+                const: UNAVAILABLE
+              message:
+                type: [string, "null"]
+                maxLength: 256
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: cs_avatar_session

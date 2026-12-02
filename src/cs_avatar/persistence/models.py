@@ -3,13 +3,16 @@ from enum import StrEnum
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    JSON,
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     LargeBinary,
     String,
     UniqueConstraint,
     Uuid,
+    text,
 )
 from sqlalchemy import (
     Enum as SqlEnum,
@@ -174,9 +177,176 @@ class RoomMember(Base):
     seat_number: Mapped[int] = mapped_column(nullable=False)
     persona_name: Mapped[str | None] = mapped_column(String(128))
     avatar_url: Mapped[str | None] = mapped_column(String(2048))
+    theme_name: Mapped[str | None] = mapped_column(String(128))
+    theme_image_path: Mapped[str | None] = mapped_column(String(2048))
     joined_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
         default=lambda: datetime.now(UTC),
     )
     room: Mapped[Room] = relationship(back_populates="members")
+
+
+class AvatarProposalStatus(StrEnum):
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    CANCELLED = "CANCELLED"
+
+
+class AvatarVoteValue(StrEnum):
+    YES = "YES"
+    NO = "NO"
+
+
+class RoomAvatarProposal(Base):
+    __tablename__ = "room_avatar_proposal"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('PENDING', 'APPROVED', 'REJECTED', 'CANCELLED')",
+            name="ck_room_avatar_proposal_status",
+        ),
+        CheckConstraint(
+            "length(preset_id) BETWEEN 1 AND 64",
+            name="ck_room_avatar_proposal_preset_id_length",
+        ),
+        CheckConstraint(
+            "length(preset_name) BETWEEN 1 AND 80",
+            name="ck_room_avatar_proposal_preset_name_length",
+        ),
+        CheckConstraint(
+            "(status = 'PENDING' AND resolved_at IS NULL) OR "
+            "(status != 'PENDING' AND resolved_at IS NOT NULL)",
+            name="ck_room_avatar_proposal_resolution",
+        ),
+        Index(
+            "uq_room_avatar_proposal_pending_room",
+            "room_id",
+            unique=True,
+            postgresql_where=text("status = 'PENDING'"),
+            sqlite_where=text("status = 'PENDING'"),
+        ),
+        Index(
+            "ix_room_avatar_proposal_room_created",
+            "room_id",
+            "created_at",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    room_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("room.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    proposer_steam_id: Mapped[str] = mapped_column(
+        String(17),
+        ForeignKey("steam_identity.steam_id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    preset_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    preset_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    roles_snapshot: Mapped[list[dict[str, object]]] = mapped_column(JSON, nullable=False)
+    status: Mapped[AvatarProposalStatus] = mapped_column(
+        SqlEnum(
+            AvatarProposalStatus,
+            name="room_avatar_proposal_status",
+            native_enum=False,
+            create_constraint=False,
+            values_callable=lambda enum: [item.value for item in enum],
+        ),
+        nullable=False,
+        default=AvatarProposalStatus.PENDING,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(UTC),
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    votes: Mapped[list["RoomAvatarVote"]] = relationship(
+        back_populates="proposal",
+        cascade="all, delete-orphan",
+    )
+    profile_outcomes: Mapped[list["ProfileUpdateOutcome"]] = relationship(
+        back_populates="proposal",
+        cascade="all, delete-orphan",
+    )
+
+
+class RoomAvatarVote(Base):
+    __tablename__ = "room_avatar_vote"
+    __table_args__ = (
+        CheckConstraint(
+            "seat_number BETWEEN 1 AND 5",
+            name="ck_room_avatar_vote_seat_range",
+        ),
+        CheckConstraint(
+            "vote IS NULL OR vote IN ('YES', 'NO')",
+            name="ck_room_avatar_vote_value",
+        ),
+    )
+
+    proposal_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("room_avatar_proposal.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    steam_id: Mapped[str] = mapped_column(
+        String(17),
+        ForeignKey("steam_identity.steam_id", ondelete="RESTRICT"),
+        primary_key=True,
+    )
+    seat_number: Mapped[int] = mapped_column(nullable=False)
+    vote: Mapped[AvatarVoteValue | None] = mapped_column(
+        SqlEnum(
+            AvatarVoteValue,
+            name="room_avatar_vote_value",
+            native_enum=False,
+            create_constraint=False,
+            values_callable=lambda enum: [item.value for item in enum],
+        )
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(UTC),
+    )
+    proposal: Mapped[RoomAvatarProposal] = relationship(back_populates="votes")
+
+
+class ProfileUpdateOutcome(Base):
+    __tablename__ = "room_avatar_profile_outcome"
+    __table_args__ = (
+        CheckConstraint(
+            "status = 'UNAVAILABLE'",
+            name="ck_room_avatar_profile_outcome_status",
+        ),
+        CheckConstraint(
+            "message IS NULL OR length(message) <= 256",
+            name="ck_room_avatar_profile_outcome_message_length",
+        ),
+    )
+
+    proposal_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("room_avatar_proposal.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    steam_id: Mapped[str] = mapped_column(
+        String(17),
+        ForeignKey("steam_identity.steam_id", ondelete="RESTRICT"),
+        primary_key=True,
+    )
+    status: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default="UNAVAILABLE",
+    )
+    message: Mapped[str | None] = mapped_column(String(256))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(UTC),
+    )
+    proposal: Mapped[RoomAvatarProposal] = relationship(back_populates="profile_outcomes")

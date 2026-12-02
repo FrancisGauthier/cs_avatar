@@ -382,6 +382,17 @@ async def logout(
                     room_id,
                     {"type": "room.closed", "roomId": str(room_id)},
                 )
+            if departure.cancelled_proposal is not None:
+                await room_connections.broadcast(
+                    room_id,
+                    {
+                        "type": "avatar-proposal.updated",
+                        "avatarProposal": departure.cancelled_proposal.model_dump(
+                            mode="json",
+                            by_alias=True,
+                        ),
+                    },
+                )
 
     response = Response(status_code=204)
     response.delete_cookie(

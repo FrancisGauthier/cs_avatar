@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -11,8 +12,11 @@ from cs_avatar.api.rooms import router as rooms_router
 from cs_avatar.auth.steam_openid import configure_steam_openid_fetcher
 from cs_avatar.config import Settings
 from cs_avatar.persistence.models import Room, RoomMember, RoomStatus
+from cs_avatar.room_avatar_presets import PresetCatalogError, load_preset_catalog
 from cs_avatar.rooms.connections import RoomConnectionManager
 from cs_avatar.safe_logging import configure_safe_logging
+
+logger = logging.getLogger(__name__)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -27,6 +31,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.engine = engine
         app.state.session_factory = async_sessionmaker(engine, expire_on_commit=False)
         app.state.room_connections = RoomConnectionManager()
+        try:
+            app.state.preset_catalog = load_preset_catalog()
+        except PresetCatalogError as exc:
+            app.state.preset_catalog = None
+            logger.error("Room avatar preset catalog is unavailable: %s", exc)
         try:
             async with app.state.session_factory() as session:
                 await session.execute(

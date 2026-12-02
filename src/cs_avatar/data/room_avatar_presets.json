@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "presets": [
+    {
+      "id": "tmnt",
+      "name": "TMNT",
+      "description": "Teenage Mutant Ninja Turtles",
+      "roles": [
+        {
+          "position": 1,
+          "playerName": "Raphael",
+          "image": "/room-avatar-presets/assets/Raphael.jpg"
+        },
+        {
+          "position": 2,
+          "playerName": "Splinter",
+          "image": "/room-avatar-presets/assets/Splinter.jpg"
+        },
+        {
+          "position": 3,
+          "playerName": "Donatello",
+          "image": "/room-avatar-presets/assets/Donatello.jpg"
+        },
+        {
+          "position": 4,
+          "playerName": "Leonardo",
+          "image": "/room-avatar-presets/assets/leonardo.jpg"
+        },
+        {
+          "position": 5,
+          "playerName": "Michelangelo",
+          "image": "/room-avatar-presets/assets/Michelangelo.jpg"
+        }
+      ]
+    }
+  ]
+}

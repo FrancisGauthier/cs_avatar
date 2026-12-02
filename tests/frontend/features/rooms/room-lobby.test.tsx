@@ -45,6 +45,10 @@ function jsonResponse(value: unknown, status = 200): Response {
   });
 }
 
+function emptyCatalogResponse(): Response {
+  return jsonResponse({ schemaVersion: 1, presets: [] });
+}
+
 describe('room lobby', () => {
   beforeEach(() => {
     window.sessionStorage.clear();
@@ -62,7 +66,8 @@ describe('room lobby', () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(jsonResponse(roomState, 201))
-      .mockResolvedValueOnce(jsonResponse({ inviteUrl }));
+      .mockResolvedValueOnce(jsonResponse({ inviteUrl }))
+      .mockResolvedValueOnce(emptyCatalogResponse());
     vi.stubGlobal('fetch', fetchMock);
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
@@ -88,7 +93,8 @@ describe('room lobby', () => {
       vi
         .fn()
         .mockResolvedValueOnce(jsonResponse(roomState, 201))
-        .mockResolvedValueOnce(jsonResponse({ inviteUrl })),
+        .mockResolvedValueOnce(jsonResponse({ inviteUrl }))
+        .mockResolvedValueOnce(emptyCatalogResponse()),
     );
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -105,7 +111,10 @@ describe('room lobby', () => {
 
   it('joins from the invite fragment and removes it after successful join', async () => {
     const inviteCode = 'abcdefghijklmnopqrstuvwxyz1234567890ABCDEFG';
-    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(roomState));
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(roomState))
+      .mockResolvedValueOnce(emptyCatalogResponse());
     vi.stubGlobal('fetch', fetchMock);
     window.history.replaceState(null, '', `/r#${inviteCode}`);
     window.sessionStorage.setItem('cs-avatar-room-invite', inviteCode);
@@ -178,7 +187,10 @@ describe('room lobby', () => {
     };
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValueOnce(jsonResponse(roster)),
+      vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse(roster))
+        .mockResolvedValueOnce(emptyCatalogResponse()),
     );
 
     render(
@@ -203,7 +215,10 @@ describe('room lobby', () => {
   it('replaces its roster from snapshots and applies live join and leave events', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValueOnce(jsonResponse(roomState)),
+      vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse(roomState))
+        .mockResolvedValueOnce(emptyCatalogResponse()),
     );
     render(
       <RoomLobby
@@ -213,6 +228,7 @@ describe('room lobby', () => {
     );
 
     await screen.findByRole('list', { name: 'Room seats' });
+    await waitFor(() => expect(TestWebSocket.instances).toHaveLength(1));
     const socket = TestWebSocket.instances[0];
     expect(socket?.url).toContain(
       `/api/v1/rooms/${roomState.roomId}/events`,
@@ -245,6 +261,22 @@ describe('room lobby', () => {
     await waitFor(() => expect(screen.getByText('Seat 2 · Open')).toBeVisible());
 
     reconnectedSocket?.onmessage?.({
+      data: JSON.stringify({
+        type: 'avatar-proposal.updated',
+        avatarProposal: {
+          proposalId: 'aa4a34d1-1b23-42be-994b-910b4631fe09',
+          presetId: 'test-theme',
+          presetName: 'Test Theme',
+          status: 'PENDING',
+          assignments: [],
+          votes: [],
+          profileUpdateOutcomes: [],
+        },
+      }),
+    } as MessageEvent);
+    expect(await screen.findByText('Pending approval')).toBeVisible();
+
+    reconnectedSocket?.onmessage?.({
       data: JSON.stringify({ type: 'player.joined', player: secondPlayer }),
     } as MessageEvent);
     expect(await screen.findByText('Second Player')).toBeVisible();
@@ -254,10 +286,67 @@ describe('room lobby', () => {
     await waitFor(() => expect(screen.getByText('Seat 2 · Open')).toBeVisible());
   });
 
+  it('applies approved room identities and unavailable outcomes from live updates', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse(roomState))
+        .mockResolvedValueOnce(emptyCatalogResponse()),
+    );
+    window.sessionStorage.setItem('cs-avatar-room-id', roomState.roomId);
+    render(<RoomLobby profile={profile} />);
+
+    await screen.findByRole('list', { name: 'Room seats' });
+    await waitFor(() => expect(TestWebSocket.instances).toHaveLength(1));
+    TestWebSocket.instances[0]?.onmessage?.({
+      data: JSON.stringify({
+        type: 'avatar-proposal.updated',
+        avatarProposal: {
+          proposalId: 'aa4a34d1-1b23-42be-994b-910b4631fe09',
+          presetId: 'test-theme',
+          presetName: 'Test Theme',
+          status: 'APPROVED',
+          assignments: [
+            {
+              steamId: profile.steamId,
+              seatNumber: 1,
+              playerName: 'Themed Leader',
+              image: '/room-avatar-presets/assets/leader.png',
+            },
+          ],
+          votes: [
+            { steamId: profile.steamId, seatNumber: 1, vote: 'YES' },
+          ],
+          profileUpdateOutcomes: [
+            {
+              steamId: profile.steamId,
+              status: 'UNAVAILABLE',
+              message:
+                'Steam profile updates are unavailable; this change only affects the room.',
+            },
+          ],
+        },
+      }),
+    } as MessageEvent);
+
+    expect(await screen.findByText('Themed Leader')).toBeVisible();
+    expect(
+      screen.getByAltText("Themed Leader's room profile picture"),
+    ).toHaveAttribute('src', '/room-avatar-presets/assets/leader.png');
+    expect(
+      await screen.findByText(
+        'Steam profile update unavailable for Room Leader. ' +
+          'Steam profile updates are unavailable; this change only affects the room.',
+      ),
+    ).toBeVisible();
+  });
+
   it('explicitly exits a room and clears the restored room id', async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(jsonResponse(roomState))
+      .mockResolvedValueOnce(emptyCatalogResponse())
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
     vi.stubGlobal('fetch', fetchMock);
     window.sessionStorage.setItem('cs-avatar-room-id', roomState.roomId);
@@ -287,7 +376,10 @@ describe('room lobby', () => {
     vi.stubGlobal('Notification', PermissionNotification);
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValueOnce(jsonResponse(roomState)),
+      vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse(roomState))
+        .mockResolvedValueOnce(emptyCatalogResponse()),
     );
     render(
       <RoomLobby

@@ -1,4 +1,13 @@
-import { parseRoomEvent, parseRoomState, type RoomEvent, type RoomState } from './types';
+import {
+  parseAvatarProposal,
+  parsePresetCatalog,
+  parseRoomEvent,
+  parseRoomState,
+  type AvatarProposal,
+  type PresetCatalog,
+  type RoomEvent,
+  type RoomState,
+} from './types';
 
 export class RoomApiError extends Error {
   constructor(
@@ -24,6 +33,16 @@ function errorMessage(status: number): string {
     return 'This room is full.';
   }
   return 'The room request could not be completed. Please try again.';
+}
+
+function proposalErrorMessage(status: number): string {
+  if (status === 404) {
+    return 'This room proposal is unavailable.';
+  }
+  if (status === 409) {
+    return 'This proposal is no longer pending. Refresh the room to see its latest state.';
+  }
+  return errorMessage(status);
 }
 
 async function postJson(url: string, payload?: unknown): Promise<Response> {
@@ -104,6 +123,62 @@ export async function getRoom(roomId: string): Promise<RoomState> {
     throw new RoomApiError(response.status, errorMessage(response.status));
   }
   return parseRoomState(await response.json());
+}
+
+export async function getAvatarPresets(roomId: string): Promise<PresetCatalog> {
+  const response = await fetch(
+    `/api/v1/rooms/${encodeURIComponent(roomId)}/avatar-presets`,
+    {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    },
+  );
+  if (!response.ok) {
+    throw new RoomApiError(response.status, errorMessage(response.status));
+  }
+  return parsePresetCatalog(await response.json());
+}
+
+export async function createAvatarProposal(
+  roomId: string,
+  presetId: string,
+): Promise<AvatarProposal> {
+  const response = await postJson(
+    `/api/v1/rooms/${encodeURIComponent(roomId)}/avatar-proposals`,
+    { presetId },
+  );
+  if (!response.ok) {
+    throw new RoomApiError(response.status, proposalErrorMessage(response.status));
+  }
+  return parseAvatarProposal(await response.json());
+}
+
+export async function voteAvatarProposal(
+  roomId: string,
+  proposalId: string,
+  vote: 'YES' | 'NO',
+): Promise<AvatarProposal> {
+  const response = await postJson(
+    `/api/v1/rooms/${encodeURIComponent(roomId)}/avatar-proposals/${encodeURIComponent(proposalId)}/vote`,
+    { vote },
+  );
+  if (!response.ok) {
+    throw new RoomApiError(response.status, proposalErrorMessage(response.status));
+  }
+  return parseAvatarProposal(await response.json());
+}
+
+export async function cancelAvatarProposal(
+  roomId: string,
+  proposalId: string,
+): Promise<AvatarProposal> {
+  const response = await postJson(
+    `/api/v1/rooms/${encodeURIComponent(roomId)}/avatar-proposals/${encodeURIComponent(proposalId)}/cancel`,
+  );
+  if (!response.ok) {
+    throw new RoomApiError(response.status, proposalErrorMessage(response.status));
+  }
+  return parseAvatarProposal(await response.json());
 }
 
 export async function leaveRoom(roomId: string): Promise<void> {

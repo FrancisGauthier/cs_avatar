@@ -16,21 +16,51 @@ from cs_avatar.config import Settings
 from cs_avatar.persistence.database import get_db_session
 from cs_avatar.persistence.models import AuthSession
 from cs_avatar.rooms.connections import RoomConnectionManager
-from cs_avatar.rooms.schemas import InviteLinkResponse, JoinRoomRequest, RoomState
+from cs_avatar.rooms.schemas import (
+    AvatarProposalView,
+    AvatarVoteRequest,
+    CreateAvatarProposalRequest,
+    InviteLinkResponse,
+    JoinRoomRequest,
+    PresetCatalog,
+    RoomState,
+)
 from cs_avatar.rooms.service import (
+    ActiveAvatarProposalError,
+    AvatarProposalUnavailableError,
+    NotAvatarElectorError,
     NotRoomLeaderError,
     NotRoomMemberError,
+    PresetUnavailableError,
+    ProposalNotPendingError,
     RoomFullError,
     RoomUnavailableError,
+    cancel_avatar_proposal,
+    create_avatar_proposal,
     create_room,
     get_invite_url,
     get_room_state,
     join_room,
     leave_room,
+    vote_on_avatar_proposal,
 )
 
 router = APIRouter(prefix="/rooms", tags=["rooms"])
 SESSION_CHECK_INTERVAL_SECONDS = 30
+
+
+async def _broadcast_avatar_proposal(
+    request: Request | WebSocket,
+    room_id: UUID,
+    proposal: AvatarProposalView,
+) -> None:
+    await request.app.state.room_connections.broadcast(
+        room_id,
+        {
+            "type": "avatar-proposal.updated",
+            "avatarProposal": proposal.model_dump(mode="json", by_alias=True),
+        },
+    )
 
 
 @router.post(
@@ -107,6 +137,12 @@ async def join_room_route(
             },
             exclude_steam_id=player.steam_id,
         )
+    if result.cancelled_proposal is not None:
+        await _broadcast_avatar_proposal(
+            http_request,
+            result.state.room_id,
+            result.cancelled_proposal,
+        )
     return result.state
 
 
@@ -122,6 +158,147 @@ async def get_room_route(
         raise HTTPException(status_code=404, detail="Room is unavailable") from None
     except NotRoomMemberError:
         raise HTTPException(status_code=403, detail="You are not a room member") from None
+
+
+@router.get("/{room_id}/avatar-presets", response_model=PresetCatalog)
+async def get_avatar_presets_route(
+    room_id: UUID,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    player: Annotated[AuthSession, Depends(get_room_session)],
+) -> PresetCatalog:
+    try:
+        await get_room_state(session, room_id, player)
+    except RoomUnavailableError:
+        raise HTTPException(status_code=404, detail="Room is unavailable") from None
+    except NotRoomMemberError:
+        raise HTTPException(status_code=403, detail="You are not a room member") from None
+
+    catalog = getattr(request.app.state, "preset_catalog", None)
+    if not isinstance(catalog, PresetCatalog):
+        raise HTTPException(status_code=503, detail="Preset catalog is unavailable")
+    return catalog
+
+
+@router.post(
+    "/{room_id}/avatar-proposals",
+    response_model=AvatarProposalView,
+    status_code=201,
+    dependencies=[Depends(require_same_origin)],
+)
+async def create_avatar_proposal_route(
+    room_id: UUID,
+    proposal_request: CreateAvatarProposalRequest,
+    http_request: Request,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    player: Annotated[AuthSession, Depends(get_room_session)],
+) -> AvatarProposalView:
+    catalog = getattr(http_request.app.state, "preset_catalog", None)
+    if not isinstance(catalog, PresetCatalog):
+        raise HTTPException(status_code=503, detail="Preset catalog is unavailable")
+
+    try:
+        proposal = await create_avatar_proposal(
+            session,
+            room_id,
+            player,
+            proposal_request,
+            catalog,
+        )
+    except RoomUnavailableError:
+        raise HTTPException(status_code=404, detail="Room is unavailable") from None
+    except NotRoomMemberError:
+        raise HTTPException(status_code=403, detail="You are not a room member") from None
+    except NotRoomLeaderError:
+        raise HTTPException(status_code=403, detail="Only the room leader can propose") from None
+    except PresetUnavailableError:
+        raise HTTPException(status_code=404, detail="Preset is unavailable") from None
+    except ActiveAvatarProposalError:
+        raise HTTPException(
+            status_code=409,
+            detail="Another avatar proposal is already pending",
+        ) from None
+
+    await _broadcast_avatar_proposal(http_request, room_id, proposal)
+    return proposal
+
+
+@router.post(
+    "/{room_id}/avatar-proposals/{proposal_id}/vote",
+    response_model=AvatarProposalView,
+    dependencies=[Depends(require_same_origin)],
+)
+async def vote_on_avatar_proposal_route(
+    room_id: UUID,
+    proposal_id: UUID,
+    vote_request: AvatarVoteRequest,
+    http_request: Request,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    player: Annotated[AuthSession, Depends(get_room_session)],
+) -> AvatarProposalView:
+    try:
+        proposal = await vote_on_avatar_proposal(
+            session,
+            room_id,
+            proposal_id,
+            player,
+            vote_request,
+        )
+    except RoomUnavailableError:
+        raise HTTPException(status_code=404, detail="Room is unavailable") from None
+    except AvatarProposalUnavailableError:
+        raise HTTPException(status_code=404, detail="Proposal is unavailable") from None
+    except NotAvatarElectorError:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not in the proposal electorate",
+        ) from None
+    except ProposalNotPendingError:
+        raise HTTPException(
+            status_code=409,
+            detail="Proposal is no longer pending",
+        ) from None
+
+    await _broadcast_avatar_proposal(http_request, room_id, proposal)
+    return proposal
+
+
+@router.post(
+    "/{room_id}/avatar-proposals/{proposal_id}/cancel",
+    response_model=AvatarProposalView,
+    dependencies=[Depends(require_same_origin)],
+)
+async def cancel_avatar_proposal_route(
+    room_id: UUID,
+    proposal_id: UUID,
+    http_request: Request,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    player: Annotated[AuthSession, Depends(get_room_session)],
+) -> AvatarProposalView:
+    try:
+        proposal = await cancel_avatar_proposal(
+            session,
+            room_id,
+            proposal_id,
+            player,
+        )
+    except RoomUnavailableError:
+        raise HTTPException(status_code=404, detail="Room is unavailable") from None
+    except NotRoomLeaderError:
+        raise HTTPException(
+            status_code=403,
+            detail="Only the room leader can cancel",
+        ) from None
+    except AvatarProposalUnavailableError:
+        raise HTTPException(status_code=404, detail="Proposal is unavailable") from None
+    except ProposalNotPendingError:
+        raise HTTPException(
+            status_code=409,
+            detail="Proposal is no longer pending",
+        ) from None
+
+    await _broadcast_avatar_proposal(http_request, room_id, proposal)
+    return proposal
 
 
 @router.post(
@@ -155,6 +332,12 @@ async def leave_room_route(
             await manager.broadcast(
                 room_id,
                 {"type": "room.closed", "roomId": str(room_id)},
+            )
+        if departure.cancelled_proposal is not None:
+            await _broadcast_avatar_proposal(
+                request,
+                room_id,
+                departure.cancelled_proposal,
             )
     return Response(status_code=204)
 
@@ -212,6 +395,12 @@ async def _finish_disconnect(
         await manager.broadcast(
             room_id,
             {"type": "room.closed", "roomId": str(room_id)},
+        )
+    if departure.cancelled_proposal is not None:
+        await _broadcast_avatar_proposal(
+            websocket,
+            room_id,
+            departure.cancelled_proposal,
         )
 
 

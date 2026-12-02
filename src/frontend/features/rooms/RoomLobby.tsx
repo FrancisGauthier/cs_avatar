@@ -10,12 +10,13 @@ import {
   leaveRoom,
   RoomApiError,
 } from './api';
+import RoomAvatarPresets from './RoomAvatarPresets';
 import {
   getNotificationPermission,
   requestNotificationPermission,
   showRoomActivityNotification,
 } from './notifications';
-import type { Player, RoomEvent, RoomState } from './types';
+import type { AvatarProposal, Player, RoomEvent, RoomState } from './types';
 import './room-lobby.css';
 
 interface RoomLobbyProps {
@@ -30,6 +31,28 @@ function displayError(error: unknown): string {
   return 'The room request could not be completed. Please try again.';
 }
 
+function updateRoomProposal(
+  room: RoomState,
+  proposal: AvatarProposal,
+): RoomState {
+  const players =
+    proposal.status === 'APPROVED'
+      ? room.players.map((player) => {
+          const assignment = proposal.assignments.find(
+            (candidate) => candidate.steamId === player.steamId,
+          );
+          return assignment
+            ? {
+                ...player,
+                themeName: assignment.playerName,
+                themeImage: assignment.image,
+              }
+            : player;
+        })
+      : room.players;
+  return { ...room, players, avatarProposal: proposal };
+}
+
 function Seat({
   player,
   seatNumber,
@@ -37,16 +60,23 @@ function Seat({
   player: Player | undefined;
   seatNumber: number;
 }) {
-  const name = player?.personaName ?? 'Steam player';
+  const name = player?.themeName ?? player?.personaName ?? 'Steam player';
   const safeAvatar = isSafeSteamAvatarUrl(player?.avatarUrl ?? null)
     ? player?.avatarUrl
     : null;
+  const themeImage = player?.themeImage ?? null;
 
   return (
     <li className="room-seat" aria-label={`Seat ${seatNumber}`}>
       {player ? (
         <>
-          {safeAvatar ? (
+          {themeImage ? (
+            <img
+              className="room-seat__avatar"
+              src={themeImage}
+              alt={`${name}'s room profile picture`}
+            />
+          ) : safeAvatar ? (
             <img
               className="room-seat__avatar"
               src={safeAvatar}
@@ -182,6 +212,15 @@ export default function RoomLobby({
         window.sessionStorage.removeItem('cs-avatar-room-id');
         setRoom(null);
         setStatus('This room has closed.');
+        return;
+      }
+
+      if (event.type === 'avatar-proposal.updated') {
+        setRoom((currentRoom) =>
+          currentRoom
+            ? updateRoomProposal(currentRoom, event.proposal)
+            : currentRoom,
+        );
         return;
       }
 
@@ -458,6 +497,17 @@ export default function RoomLobby({
               )}
             </div>
           )}
+          <RoomAvatarPresets
+            room={room}
+            currentSteamId={profile.steamId}
+            onProposalChange={(proposal) =>
+              setRoom((currentRoom) =>
+                currentRoom
+                  ? updateRoomProposal(currentRoom, proposal)
+                  : currentRoom,
+              )
+            }
+          />
         </>
       )}
     </section>

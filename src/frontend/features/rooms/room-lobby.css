@@ -103,6 +103,73 @@
   text-overflow: ellipsis;
 }
 
+.room-avatar-presets {
+  display: grid;
+  gap: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid #343a43;
+}
+
+.room-avatar-presets h3,
+.room-avatar-preset h4 {
+  margin: 0;
+}
+
+.room-avatar-preset {
+  display: grid;
+  gap: 0.8rem;
+  padding: 1rem;
+  border: 1px solid #343a43;
+  border-radius: 0.5rem;
+  background: #191e25;
+}
+
+.room-avatar-preset__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 1rem;
+}
+
+.room-avatar-preset__header p {
+  margin: 0.35rem 0 0;
+  color: #b7c0ca;
+}
+
+.room-avatar-preset__preview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.room-avatar-preset__preview li {
+  display: grid;
+  justify-items: start;
+  gap: 0.35rem;
+  color: #b7c0ca;
+}
+
+.room-avatar-preset__preview img,
+.room-avatar-preset__image-fallback {
+  display: grid;
+  width: 4rem;
+  height: 4rem;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 0.4rem;
+  background: #343a43;
+  object-fit: cover;
+  font-size: 0.7rem;
+  text-align: center;
+}
+
+.room-avatar-preset__preview strong {
+  color: #f3f5f7;
+}
+
 .room-seat__number,
 .room-seat__empty {
   color: #b7c0ca;
