@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -7,6 +8,7 @@ from sqlalchemy import select
 
 from cs_avatar.api.auth import SESSION_COOKIE
 from cs_avatar.api.dependencies import get_openid_service, get_steam_profile_client
+from cs_avatar.auth.security import digest_secret
 from cs_avatar.auth.steam_openid import (
     SteamOpenIDCancelled,
     SteamOpenIDError,
@@ -98,6 +100,7 @@ async def test_verified_callback_sets_secure_session_and_returns_profile(app_cli
     assert "Secure" in session_cookie
     assert "SameSite=lax" in session_cookie
     assert "Max-Age=43200" in session_cookie
+    assert "Path=/api/v1" in session_cookie
     session = await client.get("/api/v1/auth/session")
     assert session.status_code == 200
     assert session.json() == {
@@ -184,7 +187,7 @@ async def test_logout_revokes_session_and_clears_cookie(app_client):
         value for value in cookie_headers if value.startswith(f"{SESSION_COOKIE}=")
     )
     assert "Max-Age=0" in cleared_cookie
-    assert "Path=/api/v1/auth" in cleared_cookie
+    assert "Path=/api/v1" in cleared_cookie
     assert "HttpOnly" in cleared_cookie
     assert "Secure" in cleared_cookie
     assert "SameSite=lax" in cleared_cookie
@@ -227,3 +230,25 @@ async def test_logout_is_idempotent_without_cookie_or_after_expiration(app_clien
         cookies={SESSION_COOKIE: old_token},
     ) as replay_client:
         assert (await replay_client.post("/api/v1/auth/logout")).status_code == 204
+
+
+@pytest.mark.asyncio
+async def test_logout_closes_connections_for_the_revoked_session(
+    app_client,
+    monkeypatch,
+):
+    app, client = app_client
+    token = await _sign_in_test_player(app, client)
+    close_for_session = AsyncMock(return_value=[])
+    monkeypatch.setattr(
+        app.state.room_connections,
+        "close_for_session",
+        close_for_session,
+    )
+
+    logout = await client.post("/api/v1/auth/logout")
+
+    assert logout.status_code == 204
+    close_for_session.assert_awaited_once_with(
+        digest_secret(app.state.settings.session_secret, token)
+    )

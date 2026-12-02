@@ -1,0 +1,191 @@
+openapi: 3.1.0
+info:
+  title: cs_avatar Player Room API
+  version: 1.0.0
+  description: |
+    Same-origin room creation, invitation, membership, and roster operations.
+    All operations require the Steam app-session cookie except that an invite
+    code is supplied to the authenticated join operation.
+servers:
+  - url: https://cs-avatar.example
+    description: Production same-origin API
+paths:
+  /api/v1/rooms:
+    post:
+      summary: Create a room
+      security:
+        - sessionCookie: []
+      responses:
+        "201":
+          description: Room created with its creator as leader and first member.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomState"
+        "401":
+          description: Steam app session is missing, expired, or revoked.
+        "403":
+          description: Request origin is not the configured application origin.
+        "503":
+          description: Room creation could not be completed.
+
+  /api/v1/rooms/{roomId}:
+    get:
+      summary: Get the current room roster
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/RoomId"
+      responses:
+        "200":
+          description: Current roster for a room member.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomState"
+        "401":
+          description: Steam app session is missing, expired, or revoked.
+        "403":
+          description: Caller is not a member of this room.
+        "404":
+          description: Room is unavailable.
+
+  /api/v1/rooms/{roomId}/invite-link:
+    post:
+      summary: Get the leader's compact invitation link
+      description: Returns a stable same-origin invite link. The response is not cacheable.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/RoomId"
+      responses:
+        "200":
+          description: The active invitation URL for the room.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              example: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [inviteUrl]
+                properties:
+                  inviteUrl:
+                    type: string
+                    format: uri
+                    example: https://cs-avatar.example/r#<invite-code>
+        "401":
+          description: Steam app session is missing, expired, or revoked.
+        "403":
+          description: Caller is not the current room leader.
+        "404":
+          description: Room is unavailable.
+
+  /api/v1/rooms/invitations/join:
+    post:
+      summary: Join a room through its invitation link
+      description: |
+        Idempotent for an account already seated in the same room. The invitation
+        code is supplied in the request body because the SPA reads it from the
+        URL fragment; access logs must not record request bodies.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code:
+                  type: string
+                  maxLength: 128
+                  description: |
+                    Compact URL-safe invite code from the fragment; malformed
+                    codes receive the same unavailable-link response. Never log
+                    this value.
+      responses:
+        "200":
+          description: Existing membership returned or a new seat assigned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomState"
+        "401":
+          description: Steam app session is missing, expired, or revoked.
+        "403":
+          description: Request origin is not the configured application origin.
+        "404":
+          description: Invite code is invalid or its room is unavailable.
+        "409":
+          description: Room has no available seat.
+
+  /api/v1/rooms/{roomId}/leave:
+    post:
+      summary: Leave a room
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/RoomId"
+      responses:
+        "204":
+          description: Membership ended; repeated leave is harmless.
+        "401":
+          description: Steam app session is missing, expired, or revoked.
+        "403":
+          description: Request origin is not the configured application origin.
+        "404":
+          description: Room or membership is unavailable.
+
+components:
+  parameters:
+    RoomId:
+      name: roomId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    Player:
+      type: object
+      required: [steamId, seatNumber, isLeader]
+      properties:
+        steamId:
+          type: string
+          pattern: "^[0-9]{17}$"
+        personaName:
+          type: [string, "null"]
+          maxLength: 128
+        avatarUrl:
+          type: [string, "null"]
+          maxLength: 2048
+        seatNumber:
+          type: integer
+          minimum: 1
+          maximum: 5
+        isLeader:
+          type: boolean
+    RoomState:
+      type: object
+      required: [roomId, leaderSteamId, players]
+      properties:
+        roomId:
+          type: string
+          format: uuid
+        leaderSteamId:
+          type: string
+          pattern: "^[0-9]{17}$"
+        players:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/Player"
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: cs_avatar_session

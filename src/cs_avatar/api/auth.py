@@ -31,6 +31,7 @@ from cs_avatar.persistence.models import (
     ProfileStatus,
     SteamIdentity,
 )
+from cs_avatar.rooms.service import leave_room
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -42,7 +43,7 @@ SESSION_TTL = timedelta(hours=12)
 NONCE_RETENTION = timedelta(hours=5)
 MAX_CALLBACK_QUERY_ITEMS = 64
 MAX_CALLBACK_QUERY_LENGTH = 16_384
-SESSION_PATH = "/api/v1/auth"
+SESSION_PATH = "/api/v1"
 
 
 class SteamSessionResponse(BaseModel):
@@ -347,16 +348,40 @@ async def logout(
     token = request.cookies.get(SESSION_COOKIE)
     if token and len(token) <= 128:
         now = datetime.now(UTC)
+        session_digest = digest_secret(settings.session_secret, token)
         await session.execute(
             update(AuthSession)
             .where(
-                AuthSession.id_digest == digest_secret(settings.session_secret, token),
+                AuthSession.id_digest == session_digest,
                 AuthSession.expires_at > now,
                 AuthSession.revoked_at.is_(None),
             )
             .values(revoked_at=now)
         )
         await session.commit()
+        room_connections = request.app.state.room_connections
+        final_members = await room_connections.close_for_session(session_digest)
+        for room_id, steam_id in final_members:
+            departure = await leave_room(session, room_id, steam_id)
+            if departure is None:
+                continue
+            if departure.leader_steam_id is not None:
+                await room_connections.broadcast(
+                    room_id,
+                    {
+                        "type": "player.left",
+                        "steamId": departure.steam_id,
+                        "personaName": departure.persona_name,
+                        "seatNumber": departure.seat_number,
+                        "leaderSteamId": departure.leader_steam_id,
+                    },
+                    exclude_steam_id=steam_id,
+                )
+            if departure.room_closed:
+                await room_connections.broadcast(
+                    room_id,
+                    {"type": "room.closed", "roomId": str(room_id)},
+                )
 
     response = Response(status_code=204)
     response.delete_cookie(

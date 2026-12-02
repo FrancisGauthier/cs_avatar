@@ -8,8 +8,20 @@ import {
 import SteamLogin from '../features/auth/SteamLogin';
 import SteamProfile from '../features/auth/SteamProfile';
 import type { SteamSession } from '../features/auth/types';
+import RoomLobby from '../features/rooms/RoomLobby';
 
 type SessionState = 'loading' | 'signed-out' | 'signed-in' | 'error';
+
+function readInitialInviteCode(): string | null {
+  const storageKey = 'cs-avatar-room-invite';
+  if (window.location.pathname === '/r' && window.location.hash) {
+    const fragment = window.location.hash.slice(1);
+    const code = fragment.length <= 128 ? fragment : 'invalid';
+    window.sessionStorage.setItem(storageKey, code);
+    return code;
+  }
+  return window.sessionStorage.getItem(storageKey);
+}
 
 function isSignedOutMessage(data: unknown): boolean {
   return (
@@ -26,6 +38,7 @@ export default function App() {
   const [message, setMessage] = useState<string>();
   const [signOutError, setSignOutError] = useState<string>();
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const [initialInviteCode] = useState(readInitialInviteCode);
   const signOutChannel = useRef<BroadcastChannel | null>(null);
 
   useEffect(() => {
@@ -129,12 +142,18 @@ export default function App() {
         </h2>
         {state === 'loading' && <p role="status">Checking your Steam session…</p>}
         {state === 'signed-in' && session && (
-          <SteamProfile
-            profile={session}
-            signOutError={signOutError}
-            isSigningOut={isSigningOut}
-            onSignOut={handleSignOut}
-          />
+          <>
+            <SteamProfile
+              profile={session}
+              signOutError={signOutError}
+              isSigningOut={isSigningOut}
+              onSignOut={handleSignOut}
+            />
+            <RoomLobby
+              profile={session}
+              initialInviteCode={initialInviteCode}
+            />
+          </>
         )}
         {(state === 'signed-out' || state === 'error') && (
           <SteamLogin message={message} onLogin={beginSteamLogin} />

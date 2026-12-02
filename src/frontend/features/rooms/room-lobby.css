@@ -1,0 +1,147 @@
+.room-lobby {
+  display: grid;
+  gap: 1.25rem;
+  margin-top: 1.5rem;
+  padding: 1.5rem;
+  border: 1px solid #343a43;
+  border-radius: 0.75rem;
+  background: #14181e;
+}
+
+.room-lobby__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.room-lobby__header h2 {
+  margin: 0;
+  font-size: 1.4rem;
+}
+
+.room-lobby__kicker {
+  margin: 0 0 0.35rem;
+  color: #ed7922;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+}
+
+.room-lobby__button {
+  min-height: 2.75rem;
+  padding: 0.65rem 1rem;
+  border: 1px solid #58616d;
+  border-radius: 0.45rem;
+  color: #f3f5f7;
+  background: #252b34;
+  cursor: pointer;
+}
+
+.room-lobby__button:hover:not(:disabled) {
+  border-color: #ed7922;
+}
+
+.room-lobby__button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.room-lobby__button--primary {
+  border-color: #ed7922;
+  background: #9c4a12;
+}
+
+.room-seats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.room-lobby__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.room-seat {
+  display: flex;
+  min-height: 5.5rem;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem;
+  border: 1px solid #343a43;
+  border-radius: 0.5rem;
+  background: #191e25;
+}
+
+.room-seat__avatar,
+.room-seat__fallback {
+  display: grid;
+  width: 3rem;
+  height: 3rem;
+  flex: 0 0 3rem;
+  place-items: center;
+  border-radius: 50%;
+  background: #343a43;
+  object-fit: cover;
+}
+
+.room-seat__details {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.room-seat__details strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.room-seat__number,
+.room-seat__empty {
+  color: #b7c0ca;
+  font-size: 0.82rem;
+}
+
+.room-seat__leader {
+  color: #ed9a55;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.room-invite {
+  display: grid;
+  justify-items: start;
+  gap: 0.6rem;
+}
+
+.room-invite__label {
+  color: #b7c0ca;
+  font-size: 0.85rem;
+}
+
+.room-invite__input {
+  width: min(100%, 38rem);
+  min-height: 2.5rem;
+  padding: 0.6rem;
+  border: 1px solid #58616d;
+  border-radius: 0.35rem;
+  color: #f3f5f7;
+  background: #111419;
+}
+
+.room-lobby__error {
+  margin: 0;
+  color: #ff9a8b;
+}
+
+.room-lobby__status {
+  margin: 0;
+  color: #a9ddb4;
+}

@@ -5,7 +5,7 @@ import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from cs_avatar.config import Settings
 from cs_avatar.main import create_app
@@ -30,10 +30,11 @@ def app_client_settings(tmp_path: Path) -> Settings:
 async def app_client(app_client_settings: Settings) -> AsyncIterator[tuple[object, AsyncClient]]:
     settings = app_client_settings
     app = create_app(settings)
+    setup_engine = create_async_engine(settings.database_url)
+    async with setup_engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    await setup_engine.dispose()
     async with app.router.lifespan_context(app):
-        engine: AsyncEngine = app.state.engine
-        async with engine.begin() as connection:
-            await connection.run_sync(Base.metadata.create_all)
         async with AsyncClient(
             transport=ASGITransport(app=app),
             base_url=settings.public_app_origin,
