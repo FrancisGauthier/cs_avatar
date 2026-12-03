@@ -27,8 +27,8 @@ MEMBER_STEAM_ID = "76561198000000001"
 def test_application_catalog_includes_authorized_tmnt_preset_and_assets():
     catalog = load_preset_catalog()
 
-    assert len(catalog.presets) == 1
-    preset = catalog.presets[0]
+    preset = next((preset for preset in catalog.presets if preset.id == "tmnt"), None)
+    assert preset is not None
     assert preset.id == "tmnt"
     assert preset.name == "TMNT"
     assert preset.description == "Teenage Mutant Ninja Turtles"

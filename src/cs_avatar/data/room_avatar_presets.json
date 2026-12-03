@@ -64,6 +64,70 @@
           "image": "/room-avatar-presets/assets/android.20.jpg"
         }
       ]
+    },
+     {
+      "id": "dbz",
+      "name": "Dragon Ball Z",
+      "description": "Dragon Ball Z characters",
+      "roles": [
+        {
+          "position": 1,
+          "playerName": "Goku",
+          "image": "/room-avatar-presets/assets/Goku.jpg"
+        },
+        {
+          "position": 2,
+          "playerName": "Vegeta",
+          "image": "/room-avatar-presets/assets/Vegeta.jpg"
+        },
+        {
+          "position": 3,
+          "playerName": "Gohan",
+          "image": "/room-avatar-presets/assets/Gohan.jpg"
+        },
+        {
+          "position": 4,
+          "playerName": "Piccollo",
+          "image": "/room-avatar-presets/assets/piccollo.jpg"
+        },
+        {
+          "position": 5,
+          "playerName": "Krilin",
+          "image": "/room-avatar-presets/assets/Krilin.jpg"
+        }
+      ]
+    },
+         {
+      "id": "southpark",
+      "name": "South Park",
+      "description": "South Park characters",
+      "roles": [
+        {
+          "position": 1,
+          "playerName": "Stan",
+          "image": "/room-avatar-presets/assets/Stan.png"
+        },
+        {
+          "position": 2,
+          "playerName": "Kyle",
+          "image": "/room-avatar-presets/assets/Kyle.png"
+        },
+        {
+          "position": 3,
+          "playerName": "Cartman",
+          "image": "/room-avatar-presets/assets/Cartman.png"
+        },
+        {
+          "position": 4,
+          "playerName": "Kenny",
+          "image": "/room-avatar-presets/assets/Kenny.png"
+        },
+        {
+          "position": 5,
+          "playerName": "Butters",
+          "image": "/room-avatar-presets/assets/Butters.png"
+        }
+      ]
     }
   ]
 }
