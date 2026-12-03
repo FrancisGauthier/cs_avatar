@@ -32,6 +32,38 @@
           "image": "/room-avatar-presets/assets/Michelangelo.jpg"
         }
       ]
+    },
+      {
+      "id": "androids",
+      "name": "Androids",
+      "description": "Androids from the future",
+      "roles": [
+        {
+          "position": 1,
+          "playerName": "Android 16",
+          "image": "/room-avatar-presets/assets/android.16.jpg"
+        },
+        {
+          "position": 2,
+          "playerName": "Android 17",
+          "image": "/room-avatar-presets/assets/android.17.jpg"
+        },
+        {
+          "position": 3,
+          "playerName": "Android 18",
+          "image": "/room-avatar-presets/assets/android.18.jpg"
+        },
+        {
+          "position": 4,
+          "playerName": "Android 19",
+          "image": "/room-avatar-presets/assets/android.19.jpg"
+        },
+        {
+          "position": 5,
+          "playerName": "Android 20",
+          "image": "/room-avatar-presets/assets/android.20.jpg"
+        }
+      ]
     }
   ]
 }
